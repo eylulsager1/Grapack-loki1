@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>GrabPack 3D Test Odası</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#090b10;font-family:Arial;color:#fff;touch-action:none}
+#game{width:100%;height:100%;display:block}
+#hud{position:fixed;inset:0;pointer-events:none}
+#hint{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#101722cc;border:1px solid #607080;padding:9px 13px;border-radius:8px;font-size:13px;text-align:center}
+#cross{position:absolute;left:50%;top:50%;width:9px;height:9px;border:1px solid #fff;border-radius:50%;transform:translate(-50%,-50%);opacity:.8}
+#left,#right{position:absolute;bottom:22px;width:116px;height:116px;border-radius:50%;background:#18243299;border:2px solid #8fa4b8aa;pointer-events:auto;touch-action:none}
+#left{left:20px}#right{right:20px}
+#stick{position:absolute;left:36px;top:36px;width:44px;height:44px;border-radius:50%;background:#b8d4e8aa}
+#shoot{position:absolute;right:152px;bottom:42px;width:76px;height:76px;border-radius:50%;border:2px solid #ffcf58;background:#704b20cc;color:#fff;font-weight:bold;pointer-events:auto}
+#msg{position:absolute;bottom:155px;left:50%;transform:translateX(-50%);background:#111c;padding:8px 12px;border-radius:8px;font-size:13px}
+@media(min-width:800px){#left,#right,#shoot{opacity:.55}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><div id="hint">WASD / joystick: yürü • Sürükle: kamerayı çevir • Tıkla / ATEŞ: GrabPack</div><div id="cross"></div>
+<div id="left"><div id="stick"></div></div><div id="right"></div><button id="shoot">ATEŞ</button><div id="msg">Boş 3D test alanı • Küplere GrabPack ile nişan al.</div></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+const canvas=document.querySelector('#game'), renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.6)); renderer.setSize(innerWidth,innerHeight); renderer.shadowMap.enabled=true;
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x090d14); scene.fog=new THREE.Fog(0x090d14,13,38);
+const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.08,80); camera.rotation.order='YXZ';
+const player=new THREE.Vector3(0,1.65,6); let yaw=0,pitch=0;
+scene.add(new THREE.HemisphereLight(0x9bb7d0,0x20202b,1.35));
+const key=new THREE.DirectionalLight(0xffdfb0,2.2); key.position.set(-4,8,5); key.castShadow=true; scene.add(key);
+function mat(c,r=.8,m=0){return new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m})}
+function box(x,y,z,sx,sy,sz,m){let o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
+const concrete=mat(0x343b43), floor=mat(0x202832), metal=mat(0x6b747d,.38,.75), yellow=mat(0xe0a52d,.5,.35), red=mat(0x8c252c), glass= new THREE.MeshStandardMaterial({color:0x183448,roughness:.15,metalness:.35,transparent:true,opacity:.65});
+box(0,-.18,0,18,.35,22,floor); box(0,5.4,0,18,.3,22,concrete);
+box(-9,2.6,0,.35,5.2,22,concrete);box(9,2.6,0,.35,5.2,22,concrete);
+box(0,2.6,-11,18,5.2,.35,concrete);box(0,2.6,11,18,5.2,.35,concrete);
+// wall ribs and ceiling lamps
+for(let z=-9;z<=9;z+=3){box(-8.72,2.6,z,.22,5,.3,metal);box(8.72,2.6,z,.22,5,.3,metal)}
+for(let z=-8;z<=7;z+=5){let l=new THREE.PointLight(0xffd79a,34,11,2);l.position.set(0,4.7,z);scene.add(l);box(0,5.18,z,2.2,.08,.55,mat(0xffe3ad, .3))}
+ // Boş arka duvar; Huggy veya başka karakter yok.
+// room props / targets
+const targets=[];
+function target(x,y,z,color=0xe8b23d){let g=new THREE.Group();g.position.set(x,y,z);scene.add(g);let plate=new THREE.Mesh(new THREE.CylinderGeometry(.32,.32,.12,32),mat(color,.35,.6));plate.rotation.x=Math.PI/2;g.add(plate);let center=new THREE.Mesh(new THREE.SphereGeometry(.13,16,12),mat(0xffffff,.2,.3));center.position.z=.08;g.add(center);g.userData.base=new THREE.Vector3(x,y,z);targets.push(g);return g}
+target(-3,2,-4);target(3,2,-4);target(-5,1.4,2);target(5,1.4,2);
+for(let x of [-6,6]){box(x,.7,-2,1.3,1.4,1.3,metal);box(x,1.45,-2,1.5,.1,1.5,yellow)}
+// hands visible in first person: stylized GrabPack gauntlets and palms
+function makeHand(color,side){let g=new THREE.Group();let cuff=new THREE.Mesh(new THREE.CylinderGeometry(.19,.23,.42,20),mat(0x20252c,.45,.65));cuff.rotation.x=Math.PI/2;g.add(cuff);let palm=new THREE.Mesh(new THREE.BoxGeometry(.42,.28,.5),mat(color,.5,.15));palm.position.set(0,-.02,-.36);g.add(palm);for(let i=0;i<4;i++){let f=new THREE.Mesh(new THREE.CapsuleGeometry(.055,.2,4,8),mat(color));f.position.set((i-1.5)*.09,-.08,-.62);f.rotation.x=-.25;g.add(f)}let thumb=new THREE.Mesh(new THREE.CapsuleGeometry(.06,.16,4,8),mat(color));thumb.position.set(side*.25,-.03,-.4);thumb.rotation.z=side*.7;g.add(thumb);return g}
+// Gercek GrabPack modeli grabpack_hand.glb dosyasindan yuklenir.
+const hands=[new THREE.Group(),new THREE.Group()];
+hands[0].position.set(-.48,-.42,-.85);hands[1].position.set(.48,-.42,-.85);
+camera.add(...hands);scene.add(camera);
+const gltfLoader=new GLTFLoader();
+gltfLoader.load('./grabpack_hand.glb',gltf=>{
+  const source=gltf.scene;
+  const bounds=new THREE.Box3().setFromObject(source);
+  const center=bounds.getCenter(new THREE.Vector3());
+  const size=bounds.getSize(new THREE.Vector3());
+  const fit=Math.min(.72/size.x,.38/size.y,.30/size.z);
+  function addModel(group,mirror){
+    const model=source.clone(true);
+    model.position.sub(center);
+    model.scale.setScalar(fit);
+    if(mirror) model.scale.x*=-1;
+    model.rotation.y=Math.PI;
+    group.clear(); group.add(model);
+  }
+  addModel(hands[0],false); addModel(hands[1],true);
+},undefined,error=>{document.querySelector('#msg').textContent='GrabPack modeli yuklenemedi: '+error.message});
+const cables=[null,null], cableMats=[mat(0x178ad0,.45,.4),mat(0xd94a3d,.45,.4)], extending=[false,false], cableEnds=[new THREE.Vector3(),new THREE.Vector3()];
+function shoot(which){let origin=new THREE.Vector3();hands[which].getWorldPosition(origin);let dir=new THREE.Vector3();camera.getWorldDirection(dir);let ray=new THREE.Raycaster(camera.position,dir,0,14);let hits=ray.intersectObjects(targets,true);let end;if(hits.length){end=hits[0].object.getWorldPosition(new THREE.Vector3());document.querySelector('#msg').textContent='Hedef yakalandı! GrabPack kablosu geri çekiliyor.'}else{end=camera.position.clone().add(dir.multiplyScalar(8));document.querySelector('#msg').textContent='Kablo uzatıldı. Bir hedefe nişan al.'}cableEnds[which].copy(end);extending[which]=true; if(cables[which])scene.remove(cables[which]);let points=[origin,end];let geo=new THREE.BufferGeometry().setFromPoints(points);cables[which]=new THREE.Line(geo,cableMats[which]);scene.add(cables[which]);}
+let keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key===' '){e.preventDefault();shoot(0)}});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+canvas.addEventListener('click',()=>shoot(0));document.querySelector('#shoot').addEventListener('pointerdown',e=>{e.preventDefault();shoot(0)});
+let look=document.querySelector('#right'), looking=false,lastX=0,lastY=0;
+look.addEventListener('pointerdown',e=>{looking=true;lastX=e.clientX;lastY=e.clientY;look.setPointerCapture(e.pointerId)});
+look.addEventListener('pointermove',e=>{if(!looking)return;yaw-=(e.clientX-lastX)*.006;pitch-=(e.clientY-lastY)*.005;pitch=Math.max(-1.25,Math.min(1.25,pitch));lastX=e.clientX;lastY=e.clientY});
+look.addEventListener('pointerup',()=>looking=false);look.addEventListener('pointercancel',()=>looking=false);
+let joy=document.querySelector('#left'),stick=document.querySelector('#stick'),joying=false,jx=0,jy=0;
+joy.addEventListener('pointerdown',e=>{joying=true;joy.setPointerCapture(e.pointerId);moveJoy(e)});
+joy.addEventListener('pointermove',e=>{if(joying)moveJoy(e)});
+function moveJoy(e){let r=joy.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),d=Math.hypot(dx,dy),s=Math.min(34,d);jx=d?dx/d*s/34:0;jy=d?dy/d*s/34:0;stick.style.transform=`translate(${jx*34}px,${jy*34}px)`}
+function stopJoy(){joying=false;jx=jy=0;stick.style.transform=''}joy.addEventListener('pointerup',stopJoy);joy.addEventListener('pointercancel',stopJoy);
+function animate(){requestAnimationFrame(animate);let forward=(keys.w?1:0)-(keys.s?1:0)-jy, side=(keys.d?1:0)-(keys.a?1:0)+jx;let v=new THREE.Vector3(side,0,-forward);if(v.length()>1)v.normalize();v.applyAxisAngle(new THREE.Vector3(0,1,0),yaw);player.addScaledVector(v,.075);player.x=THREE.MathUtils.clamp(player.x,-8,8);player.z=THREE.MathUtils.clamp(player.z,-10,10);camera.position.copy(player);camera.rotation.set(pitch,yaw,0);
+hands.forEach((h,i)=>{h.position.y=-.42+Math.sin(performance.now()*.003+i)*.012});
+renderer.render(scene,camera)}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>
